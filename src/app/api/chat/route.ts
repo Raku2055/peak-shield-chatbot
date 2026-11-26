@@ -93,11 +93,16 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ reply });
   } catch (error) {
-    console.error("Gemini chat error:", error);
+    console.error("Gemini chat error details:", {
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    });
     return NextResponse.json(
       {
         error:
-          "Unable to reach the assistant right now. Please try again or call (720) 555-0192.",
+          error instanceof Error
+            ? `Gemini Error: ${error.message}`
+            : "Unable to reach the assistant right now. Please try again or call (720) 555-0192.",
       },
       { status: 502 }
     );
