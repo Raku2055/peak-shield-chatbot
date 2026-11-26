@@ -68,43 +68,54 @@ export async function POST(request: Request) {
     parts: [{ text: msg.content }],
   }));
 
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: DEFAULT_MODEL,
-      contents,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0.4,
-        maxOutputTokens: 500,
-      },
-    });
+  const candidateModels = [
+    process.env.GEMINI_MODEL,
+    "gemini-3.8-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
+  ].filter((m): m is string => Boolean(m));
 
-    const reply = response.text?.trim();
-    if (!reply) {
-      return NextResponse.json(
-        {
-          error:
-            "No response was generated. Please try rephrasing or call (720) 555-0192 for direct assistance.",
+  let reply: string | undefined;
+  let lastError: unknown;
+
+  for (const model of candidateModels) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          temperature: 0.4,
+          maxOutputTokens: 500,
         },
-        { status: 502 }
-      );
-    }
+      });
 
-    return NextResponse.json({ reply });
-  } catch (error) {
-    console.error("Gemini chat error details:", {
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined,
-    });
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? `Gemini Error: ${error.message}`
-            : "Unable to reach the assistant right now. Please try again or call (720) 555-0192.",
-      },
-      { status: 502 }
-    );
+      const text = response.text?.trim();
+      if (text) {
+        reply = text;
+        break;
+      }
+    } catch (err) {
+      lastError = err;
+      console.warn(`Model ${model} failed, trying fallback...`, err);
+    }
   }
+
+  if (reply) {
+    return NextResponse.json({ reply });
+  }
+
+  console.error("Gemini chat error details:", {
+    message: lastError instanceof Error ? lastError.message : String(lastError),
+    stack: lastError instanceof Error ? lastError.stack : undefined,
+  });
+  return NextResponse.json(
+    {
+      error:
+        lastError instanceof Error
+          ? `Gemini Error: ${lastError.message}`
+          : "Unable to reach the assistant right now. Please try again or call (720) 555-0192.",
+    },
+    { status: 502 }
+  );
 }
