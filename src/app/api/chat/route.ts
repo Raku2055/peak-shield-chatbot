@@ -68,6 +68,8 @@ export async function POST(request: Request) {
     parts: [{ text: msg.content }],
   }));
 
+  const ai = new GoogleGenAI({ apiKey });
+
   const candidateModels = [
     process.env.GEMINI_MODEL,
     "gemini-3.8-flash",
@@ -75,10 +77,13 @@ export async function POST(request: Request) {
     "gemini-2.5-pro",
   ].filter((m): m is string => Boolean(m));
 
+  // Deduplicate in case GEMINI_MODEL matches a built-in fallback
+  const uniqueModels = [...new Set(candidateModels)];
+
   let reply: string | undefined;
   let lastError: unknown;
 
-  for (const model of candidateModels) {
+  for (const model of uniqueModels) {
     try {
       const response = await ai.models.generateContent({
         model,
